@@ -53,6 +53,7 @@
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
+    "@expo-google-fonts/bebas-neue": "^0.4.1",
     "@expo-google-fonts/open-sans": "^0.4.2",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@types/node": "^22.0.0",

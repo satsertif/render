@@ -52,6 +52,14 @@ function toTightBytes(bytes: Uint8Array): Uint8Array {
   return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
 }
 
+const fontPadding = 16;
+
+function toPaddedBytes(bytes: Uint8Array): Uint8Array {
+  const padded = new Uint8Array(bytes.byteLength + fontPadding);
+  padded.set(bytes);
+  return padded;
+}
+
 function applyCase(text: string, textCase: TextCase, formatTitle: (text: string) => string): string {
   switch (textCase) {
     case "none":
@@ -147,7 +155,7 @@ export async function render(input: RenderInput): Promise<Rendered> {
     if (!loaded) {
       const rawFontBytes = Object.hasOwn(input.fonts, field.font) ? input.fonts[field.font] : undefined;
       if (!rawFontBytes) throw new Error(`Font "${field.font}" is not loaded`);
-      const fontBytes = toTightBytes(rawFontBytes);
+      const fontBytes = toPaddedBytes(rawFontBytes);
       const metrics = parseFontMetrics(fontBytes);
       const pdfFont = await document.embedFont(fontBytes);
       loaded = { pdfFont, metrics };

@@ -12,6 +12,8 @@ const semiBold = new Uint8Array(await readFile(require.resolve("@expo-google-fon
 
 const openSans = new Uint8Array(await readFile(require.resolve("@expo-google-fonts/open-sans/400Regular/OpenSans_400Regular.ttf")));
 
+const bebasNeue = new Uint8Array(await readFile(require.resolve("@expo-google-fonts/bebas-neue/400Regular/BebasNeue_400Regular.ttf")));
+
 const oneByOnePng = Uint8Array.from(
   Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64"),
 );
@@ -122,6 +124,13 @@ describe("render", () => {
       baselineOf((await render({ template, fields: [nameField], fonts: { bold: font }, values: { Name: "Nadia" } })).pdf);
     expect(await baseline(bold)).toBeCloseTo(325 - ((1038 - 222) / 1000 / 2) * 44, 2);
     expect(await baseline(openSans)).toBeCloseTo(325 - ((2189 - 600) / 2048 / 2) * 44, 2);
+  });
+
+  it("renders fonts whose last glyph is empty", async () => {
+    const template = { kind: "pdf" as const, bytes: await blankA4Landscape() };
+    const { pdf, missingGlyphs } = await render({ template, fields: [nameField], fonts: { bold: bebasNeue }, values: { Name: "Nadia" } });
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
+    expect(missingGlyphs).toEqual([]);
   });
 
   it("reports characters the font cannot draw", async () => {
