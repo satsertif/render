@@ -5,7 +5,7 @@ Draw text fields onto PNG, JPEG, or PDF templates with custom TTF/OTF fonts and 
 ## Install
 
 ```sh
-npm install @satsertif/render
+npx jsr add @satsertif/render
 ```
 
 ## Usage
