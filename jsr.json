@@ -1,6 +1,6 @@
 {
   "name": "@satsertif/render",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT",
   "exports": "./src/index.ts",
   "publish": {
@@ -10,7 +10,8 @@
       "src/**/*.ts"
     ],
     "exclude": [
-      "src/**/*.test.ts"
+      "src/**/*.test.ts",
+      "src/testing.ts"
     ]
   }
 }

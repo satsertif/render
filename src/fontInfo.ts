@@ -7,18 +7,31 @@ export type FontInfo = {
   italic: boolean;
 };
 
+export type ShapedGlyph = {
+  id: number;
+  advance: number;
+  xOffset: number;
+  yOffset: number;
+};
+
 export type ShapedText = {
-  glyphCount: number;
+  glyphs: ShapedGlyph[];
   missing: string[];
 };
 
 export type FontMetrics = {
   middleRatio: number;
-  shape: (text: string) => ShapedText;
+  shape: (text: string, options: { ligatures: boolean }) => ShapedText;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+function readNumber(record: unknown, key: string): number {
+  const value = isRecord(record) ? record[key] : undefined;
+  if (typeof value !== "number") throw new Error(`Expected the font to provide a numeric ${key}`);
+  return value;
 }
 
 function readNamedString(font: Record<string, unknown>, key: string): string {
@@ -60,11 +73,19 @@ export function parseFontMetrics(bytes: Uint8Array): FontMetrics {
 
   return {
     middleRatio: (ascent + descent) / 2 / unitsPerEm,
-    shape: (text) => {
-      const run: unknown = typeof layout === "function" ? Reflect.apply(layout, font, [text]) : undefined;
-      if (!isRecord(run) || !Array.isArray(run.glyphs)) return { glyphCount: [...text].length, missing: [] };
-      const drawsPlaceholder = run.glyphs.some((glyph) => isRecord(glyph) && glyph.id === 0);
-      return { glyphCount: run.glyphs.length, missing: drawsPlaceholder ? [...new Set(text)].filter((character) => !canDraw(character)) : [] };
+    shape: (text, { ligatures }) => {
+      if (typeof layout !== "function") throw new Error("Expected a font that can lay out text");
+      const run: unknown = Reflect.apply(layout, font, [text, { liga: ligatures, clig: ligatures, calt: ligatures }]);
+      if (!isRecord(run) || !Array.isArray(run.glyphs) || !Array.isArray(run.positions)) throw new Error("Expected a font that can lay out text");
+      const { positions } = run;
+      const glyphs = run.glyphs.map((glyph, index) => ({
+        id: readNumber(glyph, "id"),
+        advance: readNumber(positions[index], "xAdvance") / unitsPerEm,
+        xOffset: readNumber(positions[index], "xOffset") / unitsPerEm,
+        yOffset: readNumber(positions[index], "yOffset") / unitsPerEm,
+      }));
+      const drawsPlaceholder = glyphs.some((glyph) => glyph.id === 0);
+      return { glyphs, missing: drawsPlaceholder ? [...new Set(text)].filter((character) => !canDraw(character)) : [] };
     },
   };
 }

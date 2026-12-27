@@ -1,6 +1,21 @@
 import fontkit from "@pdf-lib/fontkit";
-import { PDFDocument, rgb, setCharacterSpacing, type PDFFont, type PDFPage } from "pdf-lib";
-import { parseFontMetrics, type FontMetrics } from "./fontInfo.js";
+import {
+  beginText,
+  endText,
+  PDFDocument,
+  PDFHexString,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setFillingColor,
+  setFontAndSize,
+  setTextMatrix,
+  showText,
+  type PDFName,
+  type PDFOperator,
+  type PDFPage,
+} from "pdf-lib";
+import { parseFontMetrics, type FontMetrics, type ShapedGlyph } from "./fontInfo.js";
 import { defaultTitleCase, fillPlaceholders } from "./text.js";
 
 /** Background template for rendering: a vector PDF or a PNG/JPEG image with its target DPI. */
@@ -44,7 +59,7 @@ export type MissingGlyphs = { id: string; characters: string[] };
 export type Rendered = { pdf: Uint8Array; overflowing: string[]; missingGlyphs: MissingGlyphs[] };
 
 type LoadedFont = {
-  pdfFont: PDFFont;
+  key: PDFName;
   metrics: FontMetrics;
 };
 
@@ -107,6 +122,15 @@ function validateField(field: Field): void {
   }
 }
 
+function glyphOperators(glyphs: readonly ShapedGlyph[], letterSpacing: number, size: number, left: number, baseline: number): PDFOperator[] {
+  let pen = 0;
+  return glyphs.flatMap(({ id, advance, xOffset, yOffset }) => {
+    const x = left + (pen + xOffset) * size;
+    pen += advance + letterSpacing;
+    return [setTextMatrix(1, 0, 0, 1, x, baseline + yOffset * size), showText(PDFHexString.of(id.toString(16).padStart(4, "0")))];
+  });
+}
+
 function fittingSize(unitWidth: number, field: Pick<Field, "size" | "minSize" | "box">): number {
   if (unitWidth <= 0 || unitWidth * field.size <= field.box.width) {
     return field.size;
@@ -158,15 +182,15 @@ export async function render(input: RenderInput): Promise<Rendered> {
       const fontBytes = toPaddedBytes(rawFontBytes);
       const metrics = parseFontMetrics(fontBytes);
       const pdfFont = await document.embedFont(fontBytes);
-      loaded = { pdfFont, metrics };
+      loaded = { key: page.node.newFontDictionary(pdfFont.name, pdfFont.ref), metrics };
       embedded.set(field.font, loaded);
     }
 
     const rawText = fillPlaceholders(field.text, input.values);
     const text = applyCase(normalizeSingleLine(rawText), field.textCase, input.titleCase ?? defaultTitleCase);
-    const { glyphCount, missing } = loaded.metrics.shape(text);
+    const { glyphs, missing } = loaded.metrics.shape(text, { ligatures: field.letterSpacing === 0 });
     if (missing.length > 0) missingGlyphs.push({ id: field.id, characters: missing });
-    const unitWidth = loaded.pdfFont.widthOfTextAtSize(text, 1) + field.letterSpacing * Math.max(0, glyphCount - 1);
+    const unitWidth = glyphs.reduce((total, glyph) => total + glyph.advance, 0) + field.letterSpacing * Math.max(0, glyphs.length - 1);
     const size = fittingSize(unitWidth, field);
     const width = unitWidth * size;
     if (width > field.box.width) overflowing.push(field.id);
@@ -178,9 +202,15 @@ export async function render(input: RenderInput): Promise<Rendered> {
     const middle = page.getHeight() - field.box.y - field.box.height / 2;
     const baseline = middle - loaded.metrics.middleRatio * size;
 
-    page.pushOperators(setCharacterSpacing(field.letterSpacing * size));
-    page.drawText(text, { x: left, y: baseline, size, font: loaded.pdfFont, color: hexColor(field.color) });
-    page.pushOperators(setCharacterSpacing(0));
+    page.pushOperators(
+      pushGraphicsState(),
+      beginText(),
+      setFillingColor(hexColor(field.color)),
+      setFontAndSize(loaded.key, size),
+      ...glyphOperators(glyphs, field.letterSpacing, size, left, baseline),
+      endText(),
+      popGraphicsState(),
+    );
   }
 
   return { pdf: await document.save(), overflowing, missingGlyphs };

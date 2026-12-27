@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from "pdf-lib";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { readFontInfo } from "./fontInfo.js";
 import { pdfPageSize, render, type Field } from "./render.js";
+import { glyphPositions } from "./testing.js";
 import { defaultTitleCase, fillPlaceholders } from "./text.js";
 
 const require = createRequire(import.meta.url);
@@ -54,17 +55,6 @@ const nameField: Field = {
 
 async function renderSample(name: string, field: Field = nameField) {
   return render({ template: { kind: "pdf", bytes: await blankA4Landscape() }, fields: [field], fonts: { bold }, values: { Name: name } });
-}
-
-async function baselineOf(pdf: Uint8Array): Promise<number> {
-  const document = await PDFDocument.load(pdf);
-  const contents = document.getPage(0).node.Contents();
-  const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => document.context.lookup(ref)) : [contents];
-  const operators = streams
-    .filter((stream) => stream instanceof PDFRawStream)
-    .map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString("latin1"))
-    .join("\n");
-  return Number(/1 0 0 1 \S+ (\S+) Tm/.exec(operators)?.[1]);
 }
 
 describe("render", () => {
@@ -120,8 +110,10 @@ describe("render", () => {
 
   it("centers the line on the box for fonts with any units per em", async () => {
     const template = { kind: "pdf" as const, bytes: await blankA4Landscape() };
-    const baseline = async (font: Uint8Array) =>
-      baselineOf((await render({ template, fields: [nameField], fonts: { bold: font }, values: { Name: "Nadia" } })).pdf);
+    const baseline = async (font: Uint8Array) => {
+      const { pdf } = await render({ template, fields: [nameField], fonts: { bold: font }, values: { Name: "Nadia" } });
+      return (await glyphPositions(pdf))[0]?.y;
+    };
     expect(await baseline(bold)).toBeCloseTo(325 - ((1038 - 222) / 1000 / 2) * 44, 2);
     expect(await baseline(openSans)).toBeCloseTo(325 - ((2189 - 600) / 2048 / 2) * 44, 2);
   });

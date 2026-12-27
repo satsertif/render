@@ -54,6 +54,8 @@ Returns `Promise<{ pdf: Uint8Array; overflowing: string[]; missingGlyphs: { id: 
 
 If a single-line field's text is wider than `box.width`, its font size steps down by `0.5` pt until it fits or reaches `minSize`. Any field that still exceeds `box.width` at `minSize` has its `id` included in `overflowing`. Each line, from the font's ascent to its descent, is vertically centered inside `box`, as a browser centers it; `box.height` does not trigger shrinking.
 
+Text is spaced with the font's own kerning, as in a browser. When `letterSpacing` is not `0`, ligatures and contextual alternates are turned off, also as in a browser.
+
 Characters that a field's font cannot draw appear as empty boxes in the PDF. `missingGlyphs` lists them by field `id`, so you can warn before sending.
 
 Invalid fields throw an error, including a `minSize` larger than `size`.
