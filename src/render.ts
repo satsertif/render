@@ -1,9 +1,13 @@
 import fontkit from "@pdf-lib/fontkit";
 import {
   beginText,
+  endMarkedContent,
   endText,
   PDFDocument,
   PDFHexString,
+  PDFName,
+  PDFOperator,
+  PDFOperatorNames,
   popGraphicsState,
   pushGraphicsState,
   rgb,
@@ -11,8 +15,6 @@ import {
   setFontAndSize,
   setTextMatrix,
   showText,
-  type PDFName,
-  type PDFOperator,
   type PDFPage,
 } from "pdf-lib";
 import { parseFontMetrics, type FontMetrics, type ShapedGlyph } from "./fontInfo.js";
@@ -122,6 +124,10 @@ function validateField(field: Field): void {
   }
 }
 
+function beginActualText(text: string): PDFOperator {
+  return PDFOperator.of(PDFOperatorNames.BeginMarkedContentSequence, [PDFName.of("Span"), `<</ActualText ${PDFHexString.fromText(text)}>>`]);
+}
+
 function glyphOperators(glyphs: readonly ShapedGlyph[], letterSpacing: number, size: number, left: number, baseline: number): PDFOperator[] {
   let pen = 0;
   return glyphs.flatMap(({ id, advance, xOffset, yOffset }) => {
@@ -204,11 +210,13 @@ export async function render(input: RenderInput): Promise<Rendered> {
 
     page.pushOperators(
       pushGraphicsState(),
+      beginActualText(text),
       beginText(),
       setFillingColor(hexColor(field.color)),
       setFontAndSize(loaded.key, size),
       ...glyphOperators(glyphs, field.letterSpacing, size, left, baseline),
       endText(),
+      endMarkedContent(),
       popGraphicsState(),
     );
   }

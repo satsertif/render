@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFHexString } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { readFontInfo } from "./fontInfo.js";
 import { pdfPageSize, render, type Field } from "./render.js";
-import { glyphPositions } from "./testing.js";
+import { glyphPositions, pageOperators } from "./testing.js";
 import { defaultTitleCase, fillPlaceholders } from "./text.js";
 
 const require = createRequire(import.meta.url);
@@ -123,6 +123,11 @@ describe("render", () => {
     const { pdf, missingGlyphs } = await render({ template, fields: [nameField], fonts: { bold: bebasNeue }, values: { Name: "Nadia" } });
     expect((await PDFDocument.load(pdf)).getPageCount()).toBe(1);
     expect(missingGlyphs).toEqual([]);
+  });
+
+  it("keeps the original text for copying and search", async () => {
+    const { pdf } = await renderSample("Nadia Putri", { ...nameField, letterSpacing: 0.1 });
+    expect(await pageOperators(pdf)).toContain(`/ActualText ${PDFHexString.fromText("Nadia Putri")}`);
   });
 
   it("reports characters the font cannot draw", async () => {
