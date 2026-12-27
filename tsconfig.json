@@ -10,7 +10,6 @@
     "noImplicitOverride": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
-    "isolatedDeclarations": true,
     "erasableSyntaxOnly": true,
     "skipLibCheck": true,
     "noEmit": true,
