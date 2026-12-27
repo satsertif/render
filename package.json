@@ -1,0 +1,61 @@
+{
+  "name": "@satsertif/render",
+  "version": "0.1.0",
+  "description": "Draw text fields onto PNG, JPEG, or PDF templates with custom TTF/OTF fonts and automatic font-size fitting.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "homepage": "https://satsertif.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/satsertif/render.git"
+  },
+  "bugs": {
+    "url": "https://github.com/satsertif/render/issues"
+  },
+  "keywords": [
+    "pdf",
+    "pdf-lib",
+    "fontkit",
+    "template",
+    "certificate",
+    "render"
+  ],
+  "packageManager": "pnpm@10.34.9",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "LICENSE",
+    "README.md"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.1"
+  }
+}

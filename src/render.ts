@@ -1,0 +1,178 @@
+import fontkit from "@pdf-lib/fontkit";
+import { PDFDocument, rgb, setCharacterSpacing, type PDFFont, type PDFPage } from "pdf-lib";
+import { parseFontMetrics, type FontMetrics } from "./fontInfo.js";
+import { defaultTitleCase, fillPlaceholders } from "./text.js";
+
+export type Template =
+  | { kind: "png" | "jpeg"; bytes: Uint8Array; dpi: number }
+  | { kind: "pdf"; bytes: Uint8Array };
+
+export type Box = { x: number; y: number; width: number; height: number };
+
+export type TextCase = "none" | "title" | "upper" | "lower";
+
+export type Field = {
+  id: string;
+  text: string;
+  box: Box;
+  font: string;
+  size: number;
+  minSize: number;
+  color: string;
+  align: "left" | "center" | "right";
+  letterSpacing: number;
+  textCase: TextCase;
+};
+
+export type RenderInput = {
+  template: Template;
+  fields: readonly Field[];
+  fonts: Readonly<Record<string, Uint8Array>>;
+  values: Readonly<Record<string, string>>;
+  titleCase?: ((text: string) => string) | undefined;
+};
+
+export type Rendered = { pdf: Uint8Array; overflowing: string[] };
+
+type LoadedFont = {
+  pdfFont: PDFFont;
+  metrics: FontMetrics;
+};
+
+function toTightBytes(bytes: Uint8Array): Uint8Array {
+  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+}
+
+function applyCase(text: string, textCase: TextCase, formatTitle: (text: string) => string): string {
+  switch (textCase) {
+    case "none":
+      return text;
+    case "title":
+      return formatTitle(text);
+    case "upper":
+      return text.toUpperCase();
+    case "lower":
+      return text.toLowerCase();
+  }
+}
+
+function normalizeSingleLine(text: string): string {
+  return text.replace(/[\r\n\t\f\v]+/g, " ");
+}
+
+function hexColor(hex: string) {
+  const [, r, g, b] = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex) ?? [];
+  if (!r || !g || !b) throw new Error(`Expected a #rrggbb color, got "${hex}"`);
+  return rgb(parseInt(r, 16) / 255, parseInt(g, 16) / 255, parseInt(b, 16) / 255);
+}
+
+function validateField(field: Field): void {
+  if (!Number.isFinite(field.size) || field.size <= 0) {
+    throw new Error(`Expected a positive font size for field "${field.id}", got ${field.size}`);
+  }
+  if (!Number.isFinite(field.minSize) || field.minSize <= 0) {
+    throw new Error(`Expected a positive minSize for field "${field.id}", got ${field.minSize}`);
+  }
+  if (field.minSize > field.size) {
+    throw new Error(`Expected minSize (${field.minSize}) <= size (${field.size}) for field "${field.id}"`);
+  }
+  if (!Number.isFinite(field.box.x) || !Number.isFinite(field.box.y)) {
+    throw new Error(`Expected finite box coordinates for field "${field.id}"`);
+  }
+  if (!Number.isFinite(field.box.width) || field.box.width < 0) {
+    throw new Error(`Expected a non-negative box width for field "${field.id}", got ${field.box.width}`);
+  }
+  if (!Number.isFinite(field.box.height) || field.box.height < 0) {
+    throw new Error(`Expected a non-negative box height for field "${field.id}", got ${field.box.height}`);
+  }
+  if (!Number.isFinite(field.letterSpacing)) {
+    throw new Error(`Expected a finite letterSpacing for field "${field.id}", got ${field.letterSpacing}`);
+  }
+}
+
+function unitTextWidth(loaded: LoadedFont, text: string, letterSpacing: number): number {
+  const gaps = Math.max(0, loaded.metrics.glyphCount(text) - 1);
+  return loaded.pdfFont.widthOfTextAtSize(text, 1) + letterSpacing * gaps;
+}
+
+function fittingSize(unitWidth: number, field: Pick<Field, "size" | "minSize" | "box">): number {
+  if (unitWidth <= 0 || unitWidth * field.size <= field.box.width) {
+    return field.size;
+  }
+  const exact = field.box.width / unitWidth;
+  const steps = Math.ceil((field.size - exact) * 2);
+  return Math.max(field.minSize, field.size - steps * 0.5);
+}
+
+async function drawBackground(document: PDFDocument, template: Template): Promise<PDFPage> {
+  const bytes = toTightBytes(template.bytes);
+  if (template.kind === "pdf") {
+    const source = await PDFDocument.load(bytes, { updateMetadata: false });
+    const firstPage = source.getPages()[0];
+    if (!firstPage) throw new Error("The template PDF has no pages");
+    const { width, height } = firstPage.getSize();
+    const page = document.addPage([width, height]);
+    if (firstPage.node.Contents()) {
+      const [embedded] = await document.embedPages([firstPage]);
+      if (embedded) page.drawPage(embedded);
+    }
+    return page;
+  }
+  if (!Number.isFinite(template.dpi) || template.dpi <= 0) {
+    throw new Error(`Expected a positive DPI, got ${template.dpi}`);
+  }
+  const image = template.kind === "png" ? await document.embedPng(bytes) : await document.embedJpg(bytes);
+  const scale = 72 / template.dpi;
+  const page = document.addPage([image.width * scale, image.height * scale]);
+  page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
+  return page;
+}
+
+export async function render(input: RenderInput): Promise<Rendered> {
+  const document = await PDFDocument.create();
+  document.registerFontkit(fontkit);
+  const page = await drawBackground(document, input.template);
+  const embedded = new Map<string, LoadedFont>();
+  const overflowing: string[] = [];
+
+  for (const field of input.fields) {
+    validateField(field);
+    let loaded = embedded.get(field.font);
+    if (!loaded) {
+      const rawFontBytes = Object.hasOwn(input.fonts, field.font) ? input.fonts[field.font] : undefined;
+      if (!rawFontBytes) throw new Error(`Font "${field.font}" is not loaded`);
+      const fontBytes = toTightBytes(rawFontBytes);
+      const metrics = parseFontMetrics(fontBytes);
+      const pdfFont = await document.embedFont(fontBytes);
+      loaded = { pdfFont, metrics };
+      embedded.set(field.font, loaded);
+    }
+
+    const rawText = fillPlaceholders(field.text, input.values);
+    const text = applyCase(normalizeSingleLine(rawText), field.textCase, input.titleCase ?? defaultTitleCase);
+    const unitWidth = unitTextWidth(loaded, text, field.letterSpacing);
+    const size = fittingSize(unitWidth, field);
+    const width = unitWidth * size;
+    if (width > field.box.width) overflowing.push(field.id);
+
+    const left =
+      field.align === "left" ? field.box.x
+      : field.align === "right" ? field.box.x + field.box.width - width
+      : field.box.x + (field.box.width - width) / 2;
+    const middle = page.getHeight() - field.box.y - field.box.height / 2;
+    const baseline = middle - (loaded.metrics.ascentRatio * size) / 2;
+
+    page.pushOperators(setCharacterSpacing(field.letterSpacing * size));
+    page.drawText(text, { x: left, y: baseline, size, font: loaded.pdfFont, color: hexColor(field.color) });
+    page.pushOperators(setCharacterSpacing(0));
+  }
+
+  return { pdf: await document.save(), overflowing };
+}
+
+export async function pdfPageSize(bytes: Uint8Array): Promise<{ width: number; height: number }> {
+  const document = await PDFDocument.load(toTightBytes(bytes), { updateMetadata: false });
+  const page = document.getPages()[0];
+  if (!page) throw new Error("The PDF has no pages");
+  return page.getSize();
+}
