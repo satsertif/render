@@ -2,6 +2,7 @@ const placeholderPattern = /\{\{([^{}]+)\}\}/g;
 
 const lowercaseWords = new Set(["bin", "binti", "van", "de", "der", "di", "al"]);
 
+/** Replaces `{{key}}` placeholders in `text` using `values`, throwing if a key is missing. */
 export function fillPlaceholders(text: string, values: Readonly<Record<string, string>>): string {
   return text.replace(placeholderPattern, (match, name: string) => {
     const key = name.trim();
@@ -12,6 +13,7 @@ export function fillPlaceholders(text: string, values: Readonly<Record<string, s
   });
 }
 
+/** Formats `text` in title case while keeping common particles lowercase after the first word. */
 export function defaultTitleCase(text: string): string {
   const shouting = text === text.toUpperCase();
   let seenWord = false;

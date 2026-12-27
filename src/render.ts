@@ -3,14 +3,18 @@ import { PDFDocument, rgb, setCharacterSpacing, type PDFFont, type PDFPage } fro
 import { parseFontMetrics, type FontMetrics } from "./fontInfo.js";
 import { defaultTitleCase, fillPlaceholders } from "./text.js";
 
+/** Background template for rendering: a vector PDF or a PNG/JPEG image with its target DPI. */
 export type Template =
   | { kind: "png" | "jpeg"; bytes: Uint8Array; dpi: number }
   | { kind: "pdf"; bytes: Uint8Array };
 
+/** Bounding box in PDF points measured from the top-left corner of the page. */
 export type Box = { x: number; y: number; width: number; height: number };
 
+/** Text casing transform applied to a field after placeholder substitution. */
 export type TextCase = "none" | "title" | "upper" | "lower";
 
+/** Configuration for a single-line text field drawn onto the template. */
 export type Field = {
   id: string;
   text: string;
@@ -24,6 +28,7 @@ export type Field = {
   textCase: TextCase;
 };
 
+/** Input accepted by {@link render}. */
 export type RenderInput = {
   template: Template;
   fields: readonly Field[];
@@ -32,6 +37,7 @@ export type RenderInput = {
   titleCase?: ((text: string) => string) | undefined;
 };
 
+/** Output returned by {@link render}, containing the PDF bytes and any overflowing field IDs. */
 export type Rendered = { pdf: Uint8Array; overflowing: string[] };
 
 type LoadedFont = {
@@ -128,6 +134,7 @@ async function drawBackground(document: PDFDocument, template: Template): Promis
   return page;
 }
 
+/** Renders text fields onto a PDF, PNG, or JPEG template and returns the resulting one-page PDF. */
 export async function render(input: RenderInput): Promise<Rendered> {
   const document = await PDFDocument.create();
   document.registerFontkit(fontkit);
@@ -170,6 +177,7 @@ export async function render(input: RenderInput): Promise<Rendered> {
   return { pdf: await document.save(), overflowing };
 }
 
+/** Reads the width and height in PDF points of the first page in a PDF buffer. */
 export async function pdfPageSize(bytes: Uint8Array): Promise<{ width: number; height: number }> {
   const document = await PDFDocument.load(toTightBytes(bytes), { updateMetadata: false });
   const page = document.getPages()[0];

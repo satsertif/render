@@ -1,5 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 
+/** Metadata extracted from a TTF or OTF font buffer. */
 export type FontInfo = {
   family: string;
   weight: number;
@@ -60,6 +61,7 @@ export function parseFontMetrics(bytes: Uint8Array): FontMetrics {
   };
 }
 
+/** Reads the family name, weight, and italic flag from a TTF or OTF font buffer. */
 export function readFontInfo(bytes: Uint8Array): FontInfo {
   assertSfntFont(bytes);
   const font: unknown = fontkit.create(bytes);
