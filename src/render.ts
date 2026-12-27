@@ -37,8 +37,11 @@ export type RenderInput = {
   titleCase?: ((text: string) => string) | undefined;
 };
 
-/** Output returned by {@link render}, containing the PDF bytes and any overflowing field IDs. */
-export type Rendered = { pdf: Uint8Array; overflowing: string[] };
+/** Characters in a field that its font cannot draw. */
+export type MissingGlyphs = { id: string; characters: string[] };
+
+/** Output returned by {@link render}: the PDF bytes, overflowing field IDs, and characters the fonts cannot draw. */
+export type Rendered = { pdf: Uint8Array; overflowing: string[]; missingGlyphs: MissingGlyphs[] };
 
 type LoadedFont = {
   pdfFont: PDFFont;
@@ -96,11 +99,6 @@ function validateField(field: Field): void {
   }
 }
 
-function unitTextWidth(loaded: LoadedFont, text: string, letterSpacing: number): number {
-  const gaps = Math.max(0, loaded.metrics.glyphCount(text) - 1);
-  return loaded.pdfFont.widthOfTextAtSize(text, 1) + letterSpacing * gaps;
-}
-
 function fittingSize(unitWidth: number, field: Pick<Field, "size" | "minSize" | "box">): number {
   if (unitWidth <= 0 || unitWidth * field.size <= field.box.width) {
     return field.size;
@@ -141,6 +139,7 @@ export async function render(input: RenderInput): Promise<Rendered> {
   const page = await drawBackground(document, input.template);
   const embedded = new Map<string, LoadedFont>();
   const overflowing: string[] = [];
+  const missingGlyphs: MissingGlyphs[] = [];
 
   for (const field of input.fields) {
     validateField(field);
@@ -157,7 +156,9 @@ export async function render(input: RenderInput): Promise<Rendered> {
 
     const rawText = fillPlaceholders(field.text, input.values);
     const text = applyCase(normalizeSingleLine(rawText), field.textCase, input.titleCase ?? defaultTitleCase);
-    const unitWidth = unitTextWidth(loaded, text, field.letterSpacing);
+    const { glyphCount, missing } = loaded.metrics.shape(text);
+    if (missing.length > 0) missingGlyphs.push({ id: field.id, characters: missing });
+    const unitWidth = loaded.pdfFont.widthOfTextAtSize(text, 1) + field.letterSpacing * Math.max(0, glyphCount - 1);
     const size = fittingSize(unitWidth, field);
     const width = unitWidth * size;
     if (width > field.box.width) overflowing.push(field.id);
@@ -174,7 +175,7 @@ export async function render(input: RenderInput): Promise<Rendered> {
     page.pushOperators(setCharacterSpacing(0));
   }
 
-  return { pdf: await document.save(), overflowing };
+  return { pdf: await document.save(), overflowing, missingGlyphs };
 }
 
 /** Reads the width and height in PDF points of the first page in a PDF buffer. */

@@ -7,9 +7,14 @@ export type FontInfo = {
   italic: boolean;
 };
 
+export type ShapedText = {
+  glyphCount: number;
+  missing: string[];
+};
+
 export type FontMetrics = {
   ascentRatio: number;
-  glyphCount: (text: string) => number;
+  shape: (text: string) => ShapedText;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,15 +53,17 @@ export function parseFontMetrics(bytes: Uint8Array): FontMetrics {
 
   const ascent = typeof font.ascent === "number" ? font.ascent : 0;
   const unitsPerEm = typeof font.unitsPerEm === "number" && font.unitsPerEm > 0 ? font.unitsPerEm : 1000;
-  const layout = font.layout;
+  const { layout, hasGlyphForCodePoint } = font;
+  const canDraw = (character: string) =>
+    typeof hasGlyphForCodePoint !== "function" || Boolean(Reflect.apply(hasGlyphForCodePoint, font, [character.codePointAt(0)]));
 
   return {
     ascentRatio: ascent / unitsPerEm,
-    glyphCount: (text: string): number => {
-      if (typeof layout !== "function") return [...text].length;
-      const run: unknown = Reflect.apply(layout, font, [text]);
-      if (!isRecord(run) || !Array.isArray(run.glyphs)) return [...text].length;
-      return run.glyphs.length;
+    shape: (text) => {
+      const run: unknown = typeof layout === "function" ? Reflect.apply(layout, font, [text]) : undefined;
+      if (!isRecord(run) || !Array.isArray(run.glyphs)) return { glyphCount: [...text].length, missing: [] };
+      const drawsPlaceholder = run.glyphs.some((glyph) => isRecord(glyph) && glyph.id === 0);
+      return { glyphCount: run.glyphs.length, missing: drawsPlaceholder ? [...new Set(text)].filter((character) => !canDraw(character)) : [] };
     },
   };
 }

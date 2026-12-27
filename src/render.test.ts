@@ -103,6 +103,16 @@ describe("render", () => {
     expect(overflowing).toEqual(["name"]);
   });
 
+  it("reports characters the font cannot draw", async () => {
+    const missing = async (name: string) => (await renderSample(name)).missingGlyphs;
+    expect(await missing("Nadia Putri")).toEqual([]);
+    expect(await missing("José Nuñez")).toEqual([]);
+    expect(await missing("José".normalize("NFD"))).toEqual([]);
+    expect(await missing("")).toEqual([]);
+    expect(await missing("Nadia 王小王")).toEqual([{ id: "name", characters: ["王", "小"] }]);
+    expect(await missing("Nadia 🎉")).toEqual([{ id: "name", characters: ["🎉"] }]);
+  });
+
   it("supports left and right alignment, letter spacing, single-line normalization, and text casing", async () => {
     const { overflowing } = await render({
       template: { kind: "pdf", bytes: await blankA4Landscape() },

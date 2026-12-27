@@ -1,6 +1,6 @@
 {
   "name": "@satsertif/render",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Draw text fields onto PNG, JPEG, or PDF templates with custom TTF/OTF fonts and automatic font-size fitting.",
   "license": "MIT",
   "type": "module",

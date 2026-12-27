@@ -17,7 +17,7 @@ import { render } from "@satsertif/render";
 const template = await readFile("template.pdf");
 const font = await readFile("PlusJakartaSans-Bold.ttf");
 
-const { pdf, overflowing } = await render({
+const { pdf, overflowing, missingGlyphs } = await render({
   template: { kind: "pdf", bytes: template },
   fonts: { bold: font },
   fields: [
@@ -50,9 +50,13 @@ template: { kind: "png", bytes: pngBytes, dpi: 300 }
 
 ### `render(input)`
 
-Returns `Promise<{ pdf: Uint8Array; overflowing: string[] }>`.
+Returns `Promise<{ pdf: Uint8Array; overflowing: string[]; missingGlyphs: { id: string; characters: string[] }[] }>`.
 
 If a single-line field's text is wider than `box.width`, its font size steps down by `0.5` pt until it fits or reaches `minSize`. Any field that still exceeds `box.width` at `minSize` has its `id` included in `overflowing`. Text is vertically centered inside `box`; `box.height` does not trigger shrinking.
+
+Characters that a field's font cannot draw appear as empty boxes in the PDF. `missingGlyphs` lists them by field `id`, so you can warn before sending.
+
+Invalid fields throw an error, including a `minSize` larger than `size`.
 
 `box` coordinates (`x`, `y`, `width`, `height`) are in PDF points measured from the top-left corner of the page.
 
