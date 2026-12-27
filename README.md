@@ -52,7 +52,7 @@ template: { kind: "png", bytes: pngBytes, dpi: 300 }
 
 Returns `Promise<{ pdf: Uint8Array; overflowing: string[]; missingGlyphs: { id: string; characters: string[] }[] }>`.
 
-If a single-line field's text is wider than `box.width`, its font size steps down by `0.5` pt until it fits or reaches `minSize`. Any field that still exceeds `box.width` at `minSize` has its `id` included in `overflowing`. Text is vertically centered inside `box`; `box.height` does not trigger shrinking.
+If a single-line field's text is wider than `box.width`, its font size steps down by `0.5` pt until it fits or reaches `minSize`. Any field that still exceeds `box.width` at `minSize` has its `id` included in `overflowing`. Each line, from the font's ascent to its descent, is vertically centered inside `box`, as a browser centers it; `box.height` does not trigger shrinking.
 
 Characters that a field's font cannot draw appear as empty boxes in the PDF. `missingGlyphs` lists them by field `id`, so you can warn before sending.
 

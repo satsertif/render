@@ -13,7 +13,7 @@ export type ShapedText = {
 };
 
 export type FontMetrics = {
-  ascentRatio: number;
+  middleRatio: number;
   shape: (text: string) => ShapedText;
 };
 
@@ -52,13 +52,14 @@ export function parseFontMetrics(bytes: Uint8Array): FontMetrics {
   }
 
   const ascent = typeof font.ascent === "number" ? font.ascent : 0;
+  const descent = typeof font.descent === "number" ? font.descent : 0;
   const unitsPerEm = typeof font.unitsPerEm === "number" && font.unitsPerEm > 0 ? font.unitsPerEm : 1000;
   const { layout, hasGlyphForCodePoint } = font;
   const canDraw = (character: string) =>
     typeof hasGlyphForCodePoint !== "function" || Boolean(Reflect.apply(hasGlyphForCodePoint, font, [character.codePointAt(0)]));
 
   return {
-    ascentRatio: ascent / unitsPerEm,
+    middleRatio: (ascent + descent) / 2 / unitsPerEm,
     shape: (text) => {
       const run: unknown = typeof layout === "function" ? Reflect.apply(layout, font, [text]) : undefined;
       if (!isRecord(run) || !Array.isArray(run.glyphs)) return { glyphCount: [...text].length, missing: [] };

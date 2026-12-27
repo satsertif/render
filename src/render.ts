@@ -168,7 +168,7 @@ export async function render(input: RenderInput): Promise<Rendered> {
       : field.align === "right" ? field.box.x + field.box.width - width
       : field.box.x + (field.box.width - width) / 2;
     const middle = page.getHeight() - field.box.y - field.box.height / 2;
-    const baseline = middle - (loaded.metrics.ascentRatio * size) / 2;
+    const baseline = middle - loaded.metrics.middleRatio * size;
 
     page.pushOperators(setCharacterSpacing(field.letterSpacing * size));
     page.drawText(text, { x: left, y: baseline, size, font: loaded.pdfFont, color: hexColor(field.color) });
